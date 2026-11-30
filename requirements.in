@@ -1,7 +1,7 @@
 alembic==1.20.1
 sqlalchemy==2.1.9
 feedparser==6.0.14
-trafilatura==2.3.1
+trafilatura==2.4.0
 PyYAML==6.0.4
 pillow==13.0.0
 boto3==1.44.12
