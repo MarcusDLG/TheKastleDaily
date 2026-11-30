@@ -81,37 +81,77 @@ filesystem.
 
 Instagram is excluded.
 
-## Local development
+## Setup
 
-Use Python 3.12.
+Prerequisites: Docker with Compose on any always-on host —
+a home server, NAS, Raspberry Pi, or small VPS. The image is
+multi-arch (amd64 + arm64) and public, so no build step and
+no registry login are needed. Hosting it for someone else is
+the compressed two-file path in [DEPLOY.md](docs/DEPLOY.md);
+this section is the full operator reference.
 
-Create and activate a virtual environment:
+### 1. Configure `.env`
 
-    python3.12 -m venv .venv
-    source .venv/bin/activate
+    cp .env.example .env
 
-Install locked development dependencies:
+Fill in the delivery credentials; everything else has a
+working default:
 
-    python -m pip install \
-      --require-hashes \
-      --only-binary=:all: \
-      -r requirements-dev.txt
+| Variable | Purpose |
+|---|---|
+| `KASTLE_APP_IMAGE` | Set to `ghcr.io/marcusdlg/kastle-daily:latest` to run the published image instead of building locally |
+| `SMTP_HOST` / `SMTP_PORT` | Submission endpoint — `smtp.gmail.com` / `465` for Gmail |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | The sender account — a Gmail **app password**, never the login password |
+| `KINDLE_ADDRESS` | One `@kindle.com` address, or comma-separated for several |
+| `OPENAI_API_KEY` | Optional — model-drafted editorial copy; empty falls back to the local template generator |
+| `OPENAI_MODEL` | Default `gpt-5-mini` |
+| `OPENAI_REASONING_EFFORT` | `minimal`/`low`/`medium`/`high` — default `low` |
+| `OPENAI_MAX_COST_USD` | Per-edition cost cap, default `0.50` — drafting declines past the cap |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Optional — enables the admin dashboard's write surfaces; unset is read-only |
+| `SECRETS_BACKEND` / `SECRETS_PREFIX` | Optional — `aws` resolves secrets from AWS Secrets Manager instead of `.env` ([SECRETS.md](docs/SECRETS.md)) |
 
-Run automated regression:
+### 2. Gmail app password
 
-    python -m pytest
+Google account → Security → 2-Step Verification → App
+passwords → create one. The 16-character password is
+`SMTP_PASSWORD`; `SMTP_USERNAME` is the full Gmail address.
 
-Create `.env` from `.env.example` for any real deployment.
-SMTP and Kindle variables enable delivery; `OPENAI_API_KEY`
-enables model drafting. Empty values keep those stages
-inert. No secrets are needed for local development or CI.
+### 3. Kindle address and approved sender
 
-Run the pipeline once end to end against a local database:
+Each Kindle has a receive address: Amazon → Manage Your
+Content and Devices → Devices → the device → its `@kindle.com`
+email. In the same account, open Preferences → Personal
+Document Settings → *Approved Personal Document E-mail List*
+and **add the Gmail sender address**. Every recipient's Amazon
+account needs this — without it Amazon discards editions
+silently after accepting them.
 
-    python -m app.schedule --once
+### 4. OpenAI (optional)
 
-Run the SQLite persistence and ingestion acceptance checks with
-`bash scripts/database/acceptance.sh`.
+Create a key at platform.openai.com → API keys. With
+`OPENAI_API_KEY` set, stories are drafted by the model with
+evidence-grounded copy at a cost of a few cents per edition,
+hard-capped by `OPENAI_MAX_COST_USD`. Without it the pipeline
+still runs end to end — the template generator produces
+simpler copy at zero cost, which makes it a good first-run
+smoke test.
+
+### 5. First run
+
+```sh
+docker compose pull          # uses the published image when KASTLE_APP_IMAGE is set
+docker compose up -d
+docker compose exec worker python -m app.schedule --once
+```
+
+The pass takes a few minutes: ingestion across the registry,
+selection, drafting, EPUB build, delivery. The final JSON
+line is the report — look for `"edition": {"status":
+"validated"…}` (or `already_validated` on repeat runs) and
+`"outbox": {"smtp_accepted": …}`. The EPUB arrives on the
+Kindle within minutes when the approved-sender step is in
+place; the admin dashboard's delivery column is the ongoing
+proof.
 
 ## Container operations
 
@@ -198,6 +238,36 @@ Write access is controlled by `ADMIN_PASSWORD` (with optional
 except `/healthz` and forms carry a CSRF token; when unset, the
 dashboard is read-only. Stop the dashboard with
 `docker compose --profile admin stop admin`.
+
+## Local development
+
+Use Python 3.12.
+
+Create and activate a virtual environment:
+
+    python3.12 -m venv .venv
+    source .venv/bin/activate
+
+Install locked development dependencies:
+
+    python -m pip install \
+      --require-hashes \
+      --only-binary=:all: \
+      -r requirements-dev.txt
+
+Run automated regression:
+
+    python -m pytest
+
+No secrets are needed for local development or CI — empty
+delivery/OpenAI values keep those stages inert.
+
+Run the pipeline once end to end against a local database:
+
+    python -m app.schedule --once
+
+Run the SQLite persistence and ingestion acceptance checks with
+`bash scripts/database/acceptance.sh`.
 
 ## Documentation
 
