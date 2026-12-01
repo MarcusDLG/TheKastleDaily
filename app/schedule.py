@@ -84,6 +84,7 @@ def run_pipeline() -> None:
     )
     from app.drafting import run_drafting
     from app.ingest import ingest_sources
+    from app.intake import poll_intake_safely
     from app.models import Edition
     from app.openai import openai_generator
     from app.pilot import register_sources
@@ -101,6 +102,7 @@ def run_pipeline() -> None:
             sync_recipients(session)
             session.commit()
         ingest_sources(session_factory(engine))
+        intake = poll_intake_safely(session_factory(engine))
         plan = build_plan(engine=engine)
         if plan["coverage_floor_met"]:
             with session_factory(engine)() as session:
@@ -142,6 +144,7 @@ def run_pipeline() -> None:
         print(
             json.dumps(
                 {
+                    "intake": intake,
                     "selection": plan,
                     "drafting": drafting,
                     "edition": edition,

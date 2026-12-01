@@ -12,7 +12,8 @@ approximately 15 articles.
 
 The pipeline is live on a Synology DS220+: editions build and
 deliver daily at 07:00 America/New_York to multiple Kindle
-recipients. The web admin dashboard provides feed management,
+recipients. Any link forwarded to the intake mailbox is pinned into
+the next edition. The web admin dashboard provides feed management,
 editorial tuning and recipient management. The test suite
 holds 193 automated regression tests; the container image is
 public at `ghcr.io/marcusdlg/kastle-daily` (multi-arch).
@@ -103,6 +104,7 @@ working default:
 | `SMTP_HOST` / `SMTP_PORT` | Submission endpoint — `smtp.gmail.com` / `465` for Gmail |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | The sender account — a Gmail **app password**, never the login password |
 | `KINDLE_ADDRESS` | One `@kindle.com` address, or comma-separated for several |
+| `INTAKE_ALLOWED_SENDERS` | Optional — comma-separated email addresses allowed to pin links by forwarding them to the sender mailbox; empty disables intake |
 | `OPENAI_API_KEY` | Optional — model-drafted editorial copy; empty falls back to the local template generator |
 | `OPENAI_MODEL` | Default `gpt-5-mini` |
 | `OPENAI_REASONING_EFFORT` | `minimal`/`low`/`medium`/`high` — default `low` |
@@ -126,7 +128,18 @@ and **add the Gmail sender address**. Every recipient's Amazon
 account needs this — without it Amazon discards editions
 silently after accepting them.
 
-### 4. OpenAI (optional)
+### 4. Email intake (optional)
+
+Forward any link to the sender mailbox —
+`you+intake@gmail.com` works out of the box via Gmail's plus-alias —
+and it is pinned into the next edition: full extraction, the same
+evidence-backed drafting, leading the paper ahead of the quota-selected
+stories (up to three per edition). Only mail from
+`INTAKE_ALLOWED_SENDERS` is processed; everything else is ignored.
+Requires IMAP enabled on the Gmail account (on by default) — the same
+app password covers it.
+
+### 5. OpenAI (optional)
 
 Create a key at platform.openai.com → API keys. With
 `OPENAI_API_KEY` set, stories are drafted by the model with
@@ -136,7 +149,7 @@ still runs end to end — the template generator produces
 simpler copy at zero cost, which makes it a good first-run
 smoke test.
 
-### 5. First run
+### 6. First run
 
 ```sh
 docker compose pull          # uses the published image when KASTLE_APP_IMAGE is set

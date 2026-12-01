@@ -23,6 +23,8 @@ from app.models import (
 RESERVED = frozenset({"sim_racing", "maker_fabrication", "radio_comms"})
 FRESH_WINDOW = timedelta(days=2)
 RESERVE_WINDOW = timedelta(days=30)
+PIN_CATEGORY = "pinned"
+PIN_CAP = 3
 
 
 @dataclass(frozen=True)
@@ -50,60 +52,87 @@ def allocate_slots(target, weights):
 
 
 def select_stories(candidates, target, weights, cutoff):
-    quotas = allocate_slots(target, weights)
-    ordered = sorted(
+    # Pinned candidates lead the paper: they bypass section quotas (their
+    # category carries no weight, so the fill pass below ignores them by
+    # construction) but yield their slots to the edition target.
+    pins = sorted(
         (
             item
             for item in candidates
-            if cutoff - RESERVE_WINDOW <= item.timestamp <= cutoff
-            and weights.get(item.category, 0) > 0
+            if item.category == PIN_CATEGORY
+            and cutoff - RESERVE_WINDOW <= item.timestamp <= cutoff
         ),
         key=lambda item: (-item.timestamp.timestamp(), item.url, item.provenance_id),
-    )
+    )[:PIN_CAP]
+    candidates = [item for item in candidates if item.category != PIN_CATEGORY]
+    target = max(target - len(pins), 0)
 
-    # Reserve a place before filling the other sections, including cross-posted articles.
-    reserved = next((item for item in ordered if item.category in RESERVED), None)
-    if reserved and not quotas[reserved.category]:
-        donor = max(quotas, key=lambda key: (quotas[key], key))
-        quotas[donor] -= 1
-        quotas[reserved.category] += 1
-
-    selected = [reserved] if reserved else []
-    used = {reserved.article_id} if reserved else set()
-    counts = Counter(item.category for item in selected)
-    for item in ordered:
-        if item.timestamp < cutoff - FRESH_WINDOW or item.article_id in used:
-            continue
-        if counts[item.category] >= quotas[item.category]:
-            continue
-        used.add(item.article_id)
-        counts[item.category] += 1
-        selected.append(item)
-
-    category_order = {category: index for index, category in enumerate(weights)}
-    selected.sort(
-        key=lambda item: (
-            category_order[item.category],
-            -item.timestamp.timestamp(),
-            item.url,
+    quotas = allocate_slots(target, weights) if target else {
+        key: 0 for key in weights
+    }
+    reserved = None
+    selected = []
+    counts: Counter = Counter()
+    if target:
+        ordered = sorted(
+            (
+                item
+                for item in candidates
+                if cutoff - RESERVE_WINDOW <= item.timestamp <= cutoff
+                and weights.get(item.category, 0) > 0
+            ),
+            key=lambda item: (-item.timestamp.timestamp(), item.url, item.provenance_id),
         )
-    )
+
+        # Reserve a place before filling the other sections, including cross-posted articles.
+        reserved = next((item for item in ordered if item.category in RESERVED), None)
+        if reserved and not quotas[reserved.category]:
+            donor = max(quotas, key=lambda key: (quotas[key], key))
+            quotas[donor] -= 1
+            quotas[reserved.category] += 1
+
+        selected = [reserved] if reserved else []
+        used = {reserved.article_id} if reserved else set()
+        counts = Counter(item.category for item in selected)
+        for item in ordered:
+            if item.timestamp < cutoff - FRESH_WINDOW or item.article_id in used:
+                continue
+            if counts[item.category] >= quotas[item.category]:
+                continue
+            used.add(item.article_id)
+            counts[item.category] += 1
+            selected.append(item)
+
+        category_order = {category: index for index, category in enumerate(weights)}
+        selected.sort(
+            key=lambda item: (
+                category_order[item.category],
+                -item.timestamp.timestamp(),
+                item.url,
+            )
+        )
+    stories = [
+        asdict(item) | {"reserved": False, "archived": False, "pinned": True}
+        for item in pins
+    ] + [
+        asdict(item)
+        | {
+            "reserved": item == reserved,
+            "archived": item.timestamp < cutoff - FRESH_WINDOW,
+            "pinned": False,
+        }
+        for item in selected
+    ]
     return {
-        "target": target,
+        "target": target + len(pins),
         "coverage_floor_met": reserved is not None,
         "shortfall": target - len(selected),
+        "pinned": len(pins),
         "coverage": {
             key: {"target": count, "selected": counts[key]}
             for key, count in quotas.items()
         },
-        "stories": [
-            asdict(item)
-            | {
-                "reserved": item == reserved,
-                "archived": item.timestamp < cutoff - FRESH_WINDOW,
-            }
-            for item in selected
-        ],
+        "stories": stories,
     }
 
 
@@ -130,7 +159,7 @@ def read_candidates(session, cutoff, edition_date):
         .join(Source, Source.id == ArticleSource.source_id)
         .where(
             Source.approval == "approved",
-            Source.kind == "rss",
+            Source.kind.in_(("rss", "intake")),
             timestamp.between(cutoff - RESERVE_WINDOW, cutoff),
             ArticleSource.created_at <= cutoff,
             Article.id.not_in(previously_used),

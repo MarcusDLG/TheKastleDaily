@@ -66,7 +66,7 @@ class Record:
 class Source(Record, Base):
     __tablename__ = "sources"
     __table_args__ = (
-        CheckConstraint("kind IN ('rss', 'youtube')", name="source_kind"),
+        CheckConstraint("kind IN ('rss', 'youtube', 'intake')", name="source_kind"),
         CheckConstraint(
             "approval IN ('pending', 'approved', 'disabled')", name="source_approval"
         ),
