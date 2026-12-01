@@ -15,6 +15,7 @@ disturbing the rest of the pipeline.
 
 import imaplib
 import re
+from contextlib import suppress
 from dataclasses import dataclass
 from email import message_from_bytes
 from email.utils import parseaddr
@@ -59,6 +60,16 @@ class _HrefParser(HTMLParser):
             self.hrefs.append(href)
 
 
+def _hrefs(html: str) -> list[str]:
+    """Link targets in one HTML part; malformed markup yields nothing."""
+    parser = _HrefParser()
+    try:
+        parser.feed(html)
+    except Exception:  # malformed markup is best-effort
+        return []
+    return parser.hrefs
+
+
 def _clean_url(url: str) -> str:
     return url.rstrip(_TRAILING)
 
@@ -75,12 +86,7 @@ def extract_urls(text_parts: list[str], html_parts: list[str]) -> list[str]:
             urls.append(url)
 
     for html in html_parts:
-        parser = _HrefParser()
-        try:
-            parser.feed(html)
-        except Exception:  # malformed markup is best-effort
-            pass
-        for href in parser.hrefs:
+        for href in _hrefs(html):
             offer(href)
     for text in text_parts:
         for match in _URL_RE.finditer(text):
@@ -95,6 +101,13 @@ def sender_allowed(header: str | None, allowed: set[str]) -> bool:
     return parseaddr(header)[1].lower() in allowed
 
 
+def _decoded_payload(part) -> bytes | None:
+    try:
+        return part.get_payload(decode=True)
+    except Exception:  # malformed MIME part carries nothing usable
+        return None
+
+
 def _payload_parts(message) -> tuple[list[str], list[str]]:
     texts, htmls = [], []
     parts = message.walk() if message.is_multipart() else [message]
@@ -102,10 +115,7 @@ def _payload_parts(message) -> tuple[list[str], list[str]]:
         kind = part.get_content_type()
         if kind not in ("text/plain", "text/html"):
             continue
-        try:
-            payload = part.get_payload(decode=True)
-        except Exception:
-            continue
+        payload = _decoded_payload(part)
         if not payload:
             continue
         charset = part.get_content_charset() or "utf-8"
@@ -197,10 +207,8 @@ def poll_intake(session, *, env=environ, opener=imaplib.IMAP4_SSL) -> dict:
                         )
                     )
         finally:
-            try:
+            with suppress(Exception):
                 client.logout()
-            except Exception:
-                pass
     except Exception as error:  # IMAP is untrusted network surface
         run.status = "failed"
         run.error_code = f"imap_{type(error).__name__}"[:200]
