@@ -30,7 +30,7 @@ mkdir -p "$DEST"
 
 # --- database -------------------------------------------------------------
 # Online backup into the worker's tmpfs (the db is ~3 MB against a 64 MB
-# tmpfs), copied out via the docker daemon, then removed.
+# tmpfs), streamed out through the daemon, then removed.
 $DOCKER exec "$WORKER" python -c "
 import sqlite3
 src = sqlite3.connect('/data/kastle.db')
@@ -39,7 +39,10 @@ src.backup(dst)
 dst.close()
 src.close()
 "
-$DOCKER cp "$WORKER:/tmp/kastle-backup.db" "$DEST/kastle-$STAMP.db"
+# Streamed through stdout rather than docker cp: cp resolves container
+# paths through a filesystem view that does not honor tmpfs mounts on
+# Synology's docker build, and reports the file missing while it exists.
+$DOCKER exec "$WORKER" cat /tmp/kastle-backup.db > "$DEST/kastle-$STAMP.db"
 $DOCKER exec "$WORKER" rm -f /tmp/kastle-backup.db
 log "database snapshot: kastle-$STAMP.db"
 
