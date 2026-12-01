@@ -10,21 +10,17 @@ approximately 15 articles.
 
 ## Project status
 
-M00 initialization implementation and feasibility assessments
-were accepted and squash merged in PR #1 at `b0acc98`.
+The pipeline is live on a Synology DS220+: editions build and
+deliver daily at 07:00 America/New_York to multiple Kindle
+recipients. The web admin dashboard provides feed management,
+editorial tuning and recipient management. The test suite
+holds 193 automated regression tests; the container image is
+public at `ghcr.io/marcusdlg/kastle-daily` (multi-arch).
+M00 initialization and feasibility assessments were accepted
+in PR #1 at `b0acc98`.
 
-The security pipeline has passed local and remote CI
-acceptance, including 73 automated regression tests at
-assessment; the suite has since grown to 129 tests.
-
-The physical Kindle proof of concept passed 31 manual tests.
-
-The core pipeline is implemented end to end. A live run on
-2026-11-25 ingested feeds, selected and drafted stories,
-built and validated an edition, and delivered it to the
-Kindle over SMTP. OpenAI model generation and NAS deployment
-remain unqualified; formal EPUBCheck validation of the
-pipeline build is still outstanding.
+Formal EPUBCheck validation of the pipeline build is still
+outstanding.
 
 Persistence uses SQLite in a single long-running worker
 container; PostgreSQL, the FastAPI service and one-shot
@@ -57,7 +53,7 @@ attempts:
    contract validation, persisted beside the database at
    `editions/<edition-date>.epub`.
 6. Delivery: a persistent SMTP outbox submits the edition to
-   the configured Kindle address with bounded retries;
+   each configured Kindle recipient with bounded retries;
    ambiguous submissions are held for manual reconciliation.
 
 SQLite lives on a named volume at `/data/kastle.db` (WAL
@@ -80,9 +76,168 @@ filesystem.
 - RSS and Atom feeds, YouTube Data API (supplemental) and
   OpenAI API.
 - EPUB and Amazon Send to Kindle over SMTP.
-- Future web administration and MCP integration.
+- Stdlib-web admin dashboard (phases 1-4 implemented).
+- Future MCP integration.
 
 Instagram is excluded.
+
+## Setup
+
+Prerequisites: Docker with Compose on any always-on host —
+a home server, NAS, Raspberry Pi, or small VPS. The image is
+multi-arch (amd64 + arm64) and public, so no build step and
+no registry login are needed. Hosting it for someone else is
+the compressed two-file path in [DEPLOY.md](docs/DEPLOY.md);
+this section is the full operator reference.
+
+### 1. Configure `.env`
+
+    cp .env.example .env
+
+Fill in the delivery credentials; everything else has a
+working default:
+
+| Variable | Purpose |
+|---|---|
+| `KASTLE_APP_IMAGE` | Set to `ghcr.io/marcusdlg/kastle-daily:latest` to run the published image instead of building locally |
+| `SMTP_HOST` / `SMTP_PORT` | Submission endpoint — `smtp.gmail.com` / `465` for Gmail |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | The sender account — a Gmail **app password**, never the login password |
+| `KINDLE_ADDRESS` | One `@kindle.com` address, or comma-separated for several |
+| `OPENAI_API_KEY` | Optional — model-drafted editorial copy; empty falls back to the local template generator |
+| `OPENAI_MODEL` | Default `gpt-5-mini` |
+| `OPENAI_REASONING_EFFORT` | `minimal`/`low`/`medium`/`high` — default `low` |
+| `OPENAI_MAX_COST_USD` | Per-edition cost cap, default `0.50` — drafting declines past the cap |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Optional — enables the admin dashboard's write surfaces; unset is read-only |
+| `SECRETS_BACKEND` / `SECRETS_PREFIX` | Optional — `aws` resolves secrets from AWS Secrets Manager instead of `.env` ([SECRETS.md](docs/SECRETS.md)) |
+
+### 2. Gmail app password
+
+Google account → Security → 2-Step Verification → App
+passwords → create one. The 16-character password is
+`SMTP_PASSWORD`; `SMTP_USERNAME` is the full Gmail address.
+
+### 3. Kindle address and approved sender
+
+Each Kindle has a receive address: Amazon → Manage Your
+Content and Devices → Devices → the device → its `@kindle.com`
+email. In the same account, open Preferences → Personal
+Document Settings → *Approved Personal Document E-mail List*
+and **add the Gmail sender address**. Every recipient's Amazon
+account needs this — without it Amazon discards editions
+silently after accepting them.
+
+### 4. OpenAI (optional)
+
+Create a key at platform.openai.com → API keys. With
+`OPENAI_API_KEY` set, stories are drafted by the model with
+evidence-grounded copy at a cost of a few cents per edition,
+hard-capped by `OPENAI_MAX_COST_USD`. Without it the pipeline
+still runs end to end — the template generator produces
+simpler copy at zero cost, which makes it a good first-run
+smoke test.
+
+### 5. First run
+
+```sh
+docker compose pull          # uses the published image when KASTLE_APP_IMAGE is set
+docker compose up -d
+docker compose exec worker python -m app.schedule --once
+```
+
+The pass takes a few minutes: ingestion across the registry,
+selection, drafting, EPUB build, delivery. The final JSON
+line is the report — look for `"edition": {"status":
+"validated"…}` (or `already_validated` on repeat runs) and
+`"outbox": {"smtp_accepted": …}`. The EPUB arrives on the
+Kindle within minutes when the approved-sender step is in
+place; the admin dashboard's delivery column is the ongoing
+proof.
+
+## Container operations
+
+All state lives in the `kastle-data` volume (`/data/kastle.db`,
+`editions/`, `run-state.json`, `editorial.yaml`); the image is
+stateless. Development builds come from the local Dockerfile;
+production deployments pull the public multi-arch image
+(`ghcr.io/marcusdlg/kastle-daily:latest`) via
+`KASTLE_APP_IMAGE` in `.env` — see [DEPLOY.md](docs/DEPLOY.md).
+
+Worker lifecycle:
+
+```sh
+docker compose build            # build the image locally (dev)
+docker compose up -d            # start the worker daemon
+docker compose ps               # container status + health
+docker compose logs -f worker   # follow the pipeline logs
+docker compose down             # stop everything
+```
+
+The worker wakes every fifteen minutes; the edition fires once
+per calendar day after the configured edition time. To run the
+full pipeline immediately (ingest through delivery):
+
+```sh
+docker compose exec worker python -m app.schedule --once
+```
+
+`--once` is idempotent: unchanged content reports
+`already_validated`/`exists` instead of rebuilding or
+redelivering. The final JSON line reports selection, drafting,
+edition, delivery, outbox and retention results. Delivery
+state machine detail lives in [DELIVERY.md](docs/DELIVERY.md).
+
+Health and inspection:
+
+```sh
+docker compose exec worker python -m app.health   # heartbeat probe (compose healthcheck)
+docker compose exec worker python -m app.schedule --help
+```
+
+Updates:
+
+```sh
+docker compose pull && docker compose up -d   # pick up a new published image
+```
+
+## Admin dashboard
+
+An operations web page runs as an opt-in second container on the
+same volume (the worker itself never publishes a port):
+
+```sh
+docker compose --profile admin up -d admin
+```
+
+Open `http://localhost:8080` — published on host loopback only
+(`127.0.0.1`). On a remote host, reach it without opening any
+port:
+
+```sh
+ssh -L 8080:localhost:8080 you@host
+```
+
+What it shows: editions with per-recipient delivery status and
+attempt counts, the latest drafting run with decoded block
+reasons, feed health with failure streaks, and article/source
+statistics.
+
+What it writes, per row or form:
+
+- **Feeds** — add a source, flip approval between
+  pending/approved/disabled.
+- **Editorial** — target article count, edition time, timezone,
+  and per-genre weights; saves take effect on the next edition
+  without a restart.
+- **Recipients** — add Kindle addresses, enable/disable them, and
+  resend the latest edition per address. `KINDLE_ADDRESS` in
+  `.env` additively seeds the registry on every pipeline pass;
+  removal and disabling are dashboard-owned.
+
+Write access is controlled by `ADMIN_PASSWORD` (with optional
+`ADMIN_USERNAME`): when set, HTTP Basic auth gates everything
+except `/healthz` and forms carry a CSRF token; when unset, the
+dashboard is read-only. Stop the dashboard with
+`docker compose --profile admin stop admin`.
 
 ## Local development
 
@@ -104,23 +259,12 @@ Run automated regression:
 
     python -m pytest
 
-Create `.env` from `.env.example` for any real deployment.
-SMTP and Kindle variables enable delivery; `OPENAI_API_KEY`
-enables model drafting. Empty values keep those stages
-inert. No secrets are needed for local development or CI.
+No secrets are needed for local development or CI — empty
+delivery/OpenAI values keep those stages inert.
 
 Run the pipeline once end to end against a local database:
 
     python -m app.schedule --once
-
-Run the worker container (writes the database and editions
-under the `kastle-data` volume):
-
-```sh
-docker compose build
-docker compose up -d
-docker compose down
-```
 
 Run the SQLite persistence and ingestion acceptance checks with
 `bash scripts/database/acceptance.sh`.
@@ -134,6 +278,10 @@ Run the SQLite persistence and ingestion acceptance checks with
 - [Editorial drafting](docs/EDITORIAL_DRAFTING.md)
 - [EPUB edition build](docs/EPUB_EDITION.md)
 - [Delivery outbox](docs/DELIVERY.md)
+- [Web administration](docs/WEB_ADMIN.md)
+- [Deploy your own](docs/DEPLOY.md)
+- [Cloud deployment](docs/CLOUD_DEPLOY.md)
+- [Secrets management](docs/SECRETS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Security](docs/SECURITY.md)
 - [External integrations](docs/INTEGRATIONS.md)
