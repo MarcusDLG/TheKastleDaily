@@ -6,6 +6,7 @@ scripts/database/acceptance.sh.
 """
 
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -38,10 +39,52 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as scratch:
         database = Path(scratch) / "kastle.db"
 
+        # Migrations must survive populated databases: batch table rebuilds
+        # (0007's sources copy-and-rename) fail under foreign-key
+        # enforcement the moment child rows reference the parent. Seed the
+        # dependency chain at the pre-rebuild revision, then upgrade
+        # through it. sqlite3 leaves enforcement off by default, so the
+        # seeding itself cannot mask a broken migration.
+        run_alembic(database, "upgrade", "0006_delivery_recipients")
+        seed = sqlite3.connect(database)
+        seed.execute(
+            "INSERT INTO sources (id, kind, endpoint, publisher, category,"
+            " licensing_note, approval, created_at) VALUES ('seedsource',"
+            " 'rss', 'https://seed.invalid/feed', 'Seed', 'homelab', 'note',"
+            " 'approved', '2026-01-01')"
+        )
+        seed.execute(
+            "INSERT INTO ingestion_runs (id, source_id, status, created_at)"
+            " VALUES ('seedrun', 'seedsource', 'succeeded', '2026-01-01')"
+        )
+        seed.execute(
+            "INSERT INTO articles (id, canonical_url, title, created_at)"
+            " VALUES ('seedarticle', 'https://seed.invalid/story', 'Seed',"
+            " '2026-01-01')"
+        )
+        seed.execute(
+            "INSERT INTO article_sources (id, article_id, source_id,"
+            " ingestion_run_id, external_id, source_url, attributed_to,"
+            " created_at) VALUES ('seedlink', 'seedarticle', 'seedsource',"
+            " 'seedrun', 'seedext', 'https://seed.invalid/story', 'Seed',"
+            " '2026-01-01')"
+        )
+        seed.commit()
+        seed.close()
+
         # Migration idempotency and zero model drift.
         run_alembic(database, "upgrade", "head")
         run_alembic(database, "upgrade", "head")
         run_alembic(database, "check")
+
+        migrated = sqlite3.connect(database)
+        survivors = migrated.execute(
+            "SELECT COUNT(*) FROM article_sources WHERE id = 'seedlink'"
+        ).fetchone()[0]
+        assert survivors == 1, "table rebuilds must preserve child rows"
+        violations = migrated.execute("PRAGMA foreign_key_check").fetchall()
+        assert violations == [], f"rebuild must not corrupt references: {violations}"
+        migrated.close()
 
         os.environ["KASTLE_DB"] = str(database)
         from sqlalchemy import select
