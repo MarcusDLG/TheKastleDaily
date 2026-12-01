@@ -21,6 +21,7 @@ from app.admin import (
 )
 from app.models import (
     Article,
+    ArticleSource,
     Base,
     Delivery,
     DeliveryRecipient,
@@ -457,3 +458,48 @@ def test_editorial_save(sessions, tmp_path, monkeypatch):
         assert yaml.safe_load(target.read_text())["weights"]["motorsport"] == 30
     finally:
         server.shutdown()
+
+
+def test_render_intake_pins_section(sessions):
+    with sessions() as session:
+        seed_dashboard(session)
+        intake = Source(
+            kind="intake",
+            endpoint="intake://email",
+            publisher="Email intake",
+            category="pinned",
+            approval="approved",
+            licensing_note="owner-pinned links",
+        )
+        session.add(intake)
+        session.flush()
+        article = Article(
+            canonical_url=f"https://pinned.example.com/{uuid4().hex[:8]}",
+            title="A pinned longread",
+        )
+        session.add(article)
+        session.flush()
+        run = IngestionRun(source_id=intake.id, status="succeeded",
+                           finished_at=datetime.now(UTC))
+        session.add(run)
+        session.flush()
+        session.add(
+            ArticleSource(
+                article_id=article.id,
+                source_id=intake.id,
+                ingestion_run_id=run.id,
+                external_id="abc123",
+                source_url=article.canonical_url,
+                attributed_to="pinned.example.com",
+            )
+        )
+        session.commit()
+
+        html = render_html(
+            dashboard_data(session), token=TOKEN, writable=False,
+            categories=CATEGORIES, editorial={},
+        )
+    assert "Intake — pinned links" in html
+    assert "A pinned longread" in html
+    assert "pinned.example.com" in html
+    assert "pending" in html  # no evidence acquisition yet

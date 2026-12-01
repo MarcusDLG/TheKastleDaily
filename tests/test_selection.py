@@ -94,3 +94,51 @@ def test_missing_reserve_reports_shortfall_and_ignores_future_or_stale_candidate
     assert not plan["coverage_floor_met"]
     assert plan["shortfall"] == 14
     assert [row["category"] for row in plan["stories"]] == ["motorsport"]
+
+
+def test_pinned_candidates_lead_and_yield_slots():
+    plan = select_stories(
+        [
+            candidate(1, "pinned"),
+            candidate(2, "pinned", age=1),
+            candidate(3, "motorsport"),
+            candidate(4, "technology_ai"),
+        ],
+        4,
+        WEIGHTS,
+        CUTOFF,
+    )
+    assert plan["pinned"] == 2
+    assert [row["category"] for row in plan["stories"]] == [
+        "pinned",
+        "pinned",
+        "motorsport",
+        "technology_ai",
+    ]
+    assert all(row["pinned"] for row in plan["stories"][:2])
+    # the quota fill was allocated against the reduced target
+    assert sum(row["target"] for row in plan["coverage"].values()) == 2
+
+
+def test_pin_cap_and_recency_order():
+    pins = [candidate(10 + i, "pinned", age=i) for i in range(6)]
+    plan = select_stories(pins, 15, WEIGHTS, CUTOFF)
+    assert plan["pinned"] == 3
+    ages = [row["title"] for row in plan["stories"]]
+    # freshest three pins, most recent first
+    assert ages == ["Headline 10", "Headline 11", "Headline 12"]
+    assert plan["pinned"] == 3
+
+
+def test_pins_never_break_zero_target_fill():
+    pins = [candidate(10 + i, "pinned") for i in range(3)]
+    plan = select_stories(pins, 3, WEIGHTS, CUTOFF)
+    assert plan["pinned"] == 3
+    assert len(plan["stories"]) == 3
+    assert all(row["target"] == 0 for row in plan["coverage"].values())
+
+
+def test_expired_pins_are_not_selected():
+    plan = select_stories([candidate(1, "pinned", age=40)], 15, WEIGHTS, CUTOFF)
+    assert plan["pinned"] == 0
+    assert plan["stories"] == []

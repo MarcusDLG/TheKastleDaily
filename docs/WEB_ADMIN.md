@@ -104,6 +104,16 @@ the phase-2 gate, not before.
 - No admin write ever blocks the pipeline; a failed save surfaces on
   the page, the worker is unaffected.
 
+## Intake visibility
+
+When the email intake has produced pinned candidates, an
+**Intake — pinned links** section lists the ten most recent pins with
+their attribution, pin time and evidence state (`pending` until the
+pipeline's evidence pass, then `extracted` or `failed`). Pins enter
+editions ahead of the quota fill, so this table is the answer to
+"did my forwarded link make it in?" — a pin stuck at `failed` evidence
+(paywalled, dead or unparseable) never reaches the edition.
+
 ## Test contract
 
 Handlers are thin views over session queries — the same sessions

@@ -38,12 +38,14 @@ from app.delivery import (
 )
 from app.models import (
     Article,
+    ArticleSource,
     Delivery,
     DeliveryAttempt,
     Edition,
     EditionStory,
     EditorialRun,
     EditorialStory,
+    EvidenceAcquisition,
     IngestionRun,
     Source,
 )
@@ -262,6 +264,34 @@ def dashboard_data(session) -> dict:
             )
         ),
     }
+    pins = []
+    intake_source = session.scalar(
+        select(Source).where(Source.kind == "intake")
+    )
+    if intake_source is not None:
+        recent_pins = session.scalars(
+            select(ArticleSource)
+            .where(ArticleSource.source_id == intake_source.id)
+            .order_by(ArticleSource.created_at.desc())
+            .limit(10)
+        ).all()
+        for pin in recent_pins:
+            article = session.get(Article, pin.article_id)
+            acquisition = session.scalar(
+                select(EvidenceAcquisition).where(
+                    EvidenceAcquisition.article_id == pin.article_id
+                )
+            )
+            pins.append(
+                {
+                    "title": article.title if article else "—",
+                    "url": pin.source_url,
+                    "attributed_to": pin.attributed_to,
+                    "created_at": pin.created_at,
+                    "evidence": acquisition.status if acquisition else "pending",
+                }
+            )
+
     return {
         "editions": editions,
         "story_counts": story_counts,
@@ -270,6 +300,7 @@ def dashboard_data(session) -> dict:
         "drafting": drafting,
         "feeds": feeds,
         "recipients": recipient_overview(session),
+        "pins": pins,
         "stats": stats,
         "generated_at": datetime.now(UTC),
     }
@@ -362,6 +393,20 @@ def render_html(
             "placeholder='name_abc123@kindle.com' required>"
             "<button type='submit'>Add recipient</button></form>"
         )
+
+    if data.get("pins"):
+        rows.append(
+            "<h2>Intake — pinned links</h2><table><tr><th>Title</th>"
+            "<th>Attribution</th><th>Pinned</th><th>Evidence</th></tr>"
+        )
+        for pin in data["pins"]:
+            rows.append(
+                f"<tr><td>{escape(pin['title'][:80])}</td>"
+                f"<td class='muted'>{escape(pin['attributed_to'])}</td>"
+                f"<td class='muted'>{_fmt_dt(pin['created_at'])}</td>"
+                f"<td>{_pill(pin['evidence'])}</td></tr>"
+            )
+        rows.append("</table>")
 
     drafting = data["drafting"]
     if drafting:

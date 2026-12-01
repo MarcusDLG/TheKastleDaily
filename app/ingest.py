@@ -48,7 +48,7 @@ def _store_items(session, source, run, items):
                 ingestion_run_id=run.id,
                 external_id=item.external_id,
                 source_url=item.url,
-                attributed_to=source.publisher,
+                attributed_to=getattr(item, "attributed_to", None) or source.publisher,
                 published_at=item.published_at,
             )
         )
