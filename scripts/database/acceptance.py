@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,28 +47,33 @@ def main() -> int:
         # through it. sqlite3 leaves enforcement off by default, so the
         # seeding itself cannot mask a broken migration.
         run_alembic(database, "upgrade", "0006_delivery_recipients")
+        ids = {name: uuid.uuid4().hex for name in ("source", "run", "article", "link")}
         seed = sqlite3.connect(database)
         seed.execute(
             "INSERT INTO sources (id, kind, endpoint, publisher, category,"
-            " licensing_note, approval, created_at) VALUES ('seedsource',"
+            " licensing_note, approval, created_at) VALUES (?,"
             " 'rss', 'https://seed.invalid/feed', 'Seed', 'homelab', 'note',"
-            " 'approved', '2026-01-01')"
+            " 'approved', '2026-01-01')",
+            (ids["source"],),
         )
         seed.execute(
             "INSERT INTO ingestion_runs (id, source_id, status, created_at)"
-            " VALUES ('seedrun', 'seedsource', 'succeeded', '2026-01-01')"
+            " VALUES (?, ?, 'succeeded', '2026-01-01')",
+            (ids["run"], ids["source"]),
         )
         seed.execute(
             "INSERT INTO articles (id, canonical_url, title, created_at)"
-            " VALUES ('seedarticle', 'https://seed.invalid/story', 'Seed',"
-            " '2026-01-01')"
+            " VALUES (?, 'https://seed.invalid/story', 'Seed',"
+            " '2026-01-01')",
+            (ids["article"],),
         )
         seed.execute(
             "INSERT INTO article_sources (id, article_id, source_id,"
             " ingestion_run_id, external_id, source_url, attributed_to,"
-            " created_at) VALUES ('seedlink', 'seedarticle', 'seedsource',"
-            " 'seedrun', 'seedext', 'https://seed.invalid/story', 'Seed',"
-            " '2026-01-01')"
+            " created_at) VALUES (?, ?, ?,"
+            " ?, 'seedext', 'https://seed.invalid/story', 'Seed',"
+            " '2026-01-01')",
+            (ids["link"], ids["article"], ids["source"], ids["run"]),
         )
         seed.commit()
         seed.close()
@@ -79,7 +85,8 @@ def main() -> int:
 
         migrated = sqlite3.connect(database)
         survivors = migrated.execute(
-            "SELECT COUNT(*) FROM article_sources WHERE id = 'seedlink'"
+            "SELECT COUNT(*) FROM article_sources WHERE id = ?",
+            (ids["link"],),
         ).fetchone()[0]
         assert survivors == 1, "table rebuilds must preserve child rows"
         violations = migrated.execute("PRAGMA foreign_key_check").fetchall()
