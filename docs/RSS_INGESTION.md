@@ -50,12 +50,21 @@ RSS 2.0 or Atom document over HTTPS.
 | Epic Gardening | Life Systems | https://www.epicgardening.com/feed/ | Personal feed discovery with publisher attribution. |
 | Farnam Street | Life Systems | https://fs.blog/feed/ | Personal feed discovery with publisher attribution. |
 
-Three additional candidates are registered as `pending` because they
-return HTTP 403 to non-browser fetchers (Jayski's NASCAR, Serious Eats,
-All3DP). A residential-network retest with a browser user-agent also
-failed, so the block is a bot gate rather than an IP restriction;
-clearing them needs a fetch-path change. Pending sources are never
-fetched.
+Three additional candidates originally returned HTTP 403 to non-browser
+fetchers (Jayski's NASCAR, Serious Eats, All3DP), and a
+residential-network retest with a browser user-agent also failed, so
+the block is a bot gate rather than an IP restriction. Their
+dispositions, decided 2026-12-01:
+
+- **Serious Eats — resolved by endpoint move.** The publisher's feed is
+  served from Dotdash Meredith's feed API without any bot gate; the
+  `/feed` path on the main domain was simply dead. Registered as a
+  separate approved source per the endpoint-move rule below.
+- **Jayski's NASCAR and All3DP — dropped.** Their gates are Cloudflare
+  interactive JavaScript challenges (`cf-mitigated: challenge`), which
+  TLS-fingerprint impersonation cannot pass by construction; clearing
+  them requires a browser-grade solver sidecar and a second ingest
+  path. The owner judged the complexity not worth the content.
 
 When a publisher moves its feed, register the new URL as a separate
 source row and let registration flip the old endpoint to `disabled` —
