@@ -103,7 +103,7 @@ See INTEGRATIONS.md for implementation constraints.
 |---|---|---|
 | POST-MVP-001 | NAS backup and disaster recovery | Owner-approved post-MVP remediation |
 | NAS-SEC-TLS | TLS or tailnet for admin service | Open — Basic auth is cleartext on LAN |
-| NAS-SEC-DIGEST | Digest-pinned image pulls on NAS | Open — `:latest` is a mutable tag |
+| NAS-SEC-DIGEST | Digest-pinned image pulls on NAS | Superseded: `:latest` adopted as the CI-gated release channel for unattended upgrades (DEPLOY.md); immutable `sha-<commit>` tags remain available as rollback pins |
 | M00-EXC-001 | PostgreSQL libxml2 exception | Closed: PostgreSQL image removed |
 | M00-EXC-002 | PostgreSQL gosu exceptions | Closed: PostgreSQL image removed |
 | M00-GOV-003 | GHCR access verification | First authorized publication |
@@ -139,7 +139,8 @@ OpenAI generation and NAS deployment remain unqualified.
 | Web administration | Implemented (dashboard, feed management, editorial tuning on volume-first config, recipient management) — [WEB_ADMIN.md](WEB_ADMIN.md) |
 | Cloud deployment | Specced ([CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)) — friend/AWS paths; GHCR image public, DEPLOY.md published, acceptance matrix pending |
 | Secrets management | Implemented — env backend default, AWS Secrets Manager backend ([SECRETS.md](SECRETS.md)) |
-| MCP integration | Planned |
+| MCP integration | Dormant — deprioritized by owner decision; the web admin covers all write surfaces. Revisit only if conversational administration becomes a genuine requirement |
+| YouTube ingestion | Dropped by owner decision — speculative personalization signal, low editorial value on a text-only device |
 | NAS deployment and recovery | Deployed (worker live on DS220+, first unattended edition delivered); backup/DR pending POST-MVP-001 |
 
 Milestone numbering beyond M02 remains provisional until the
