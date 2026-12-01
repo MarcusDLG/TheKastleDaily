@@ -164,13 +164,25 @@ def test_publish_permission_isolation():
 
 
 def test_publish_release_gate():
+    """Auto-publication on merge: the validation suite is the gate.
+
+    The owner retired the human-in-the-loop release model (manual
+    dispatch + approved-release environment) in favor of unattended
+    publication of every validated main commit. These assertions pin
+    the controls that remain: validation must gate publication, both
+    jobs are confined to main, and the environment gate is absent by
+    design rather than by omission.
+    """
     workflow = load_yaml(".github/workflows/publish.yml")
     validate = workflow["jobs"]["validate"]
     publish = workflow["jobs"]["publish"]
 
-    assert set(workflow["on"]) == {"workflow_dispatch"}
+    triggers = workflow["on"]
+    assert set(triggers) == {"push", "workflow_dispatch"}
+    assert triggers["push"]["branches"] == ["main"]
+
     assert publish["needs"] == "validate"
-    assert publish["environment"] == "approved-release"
+    assert "environment" not in publish
 
     expected = "github.ref == 'refs/heads/main'"
 
