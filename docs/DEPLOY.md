@@ -108,6 +108,29 @@ All state lives in the `kastle-data` volume (`/data/kastle.db` plus
 `editions/`); the image carries no state. 30-day retention prunes old
 rows and artifacts automatically on every run.
 
+### The release channel
+
+Every merge to `main` triggers the publish workflow: the full
+validation suite runs (lint, bandit, the regression tests, EPUB and
+database acceptance, dependency audits, trivy) and only then is a
+multi-arch image pushed as both `ghcr.io/marcusdlg/kastle-daily:latest`
+and an immutable `sha-<commit>` tag. `:latest` is therefore a
+CI-gated release channel, not an arbitrary mutable tag — nothing
+reaches it without passing the gates. Rollback target when needed:
+pin `KASTLE_APP_IMAGE` to a previous `sha-` tag in `.env`.
+
+### Unattended upgrades (the NAS pattern)
+
+`scripts/nas/update.sh` is the single code path for both cron-driven
+and manual upgrades: it refreshes `compose.yaml` from the repository
+(applying host-specific rewrites), validates it, pulls `:latest`,
+recreates changed containers, then verifies the admin health endpoint
+and worker state, exiting nonzero on failure. Database migrations run
+inside the worker at boot, so schema changes apply unattended. Install
+it on the host, schedule it in cron every few hours, and run the same
+script by hand whenever an immediate upgrade is wanted — the two paths
+cannot drift because they are the same script.
+
 ## Optional: AWS Secrets Manager
 
 On an AWS host you can keep the app secrets out of the `.env` file

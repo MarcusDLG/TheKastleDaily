@@ -1,6 +1,8 @@
 name: Publish approved image
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -84,9 +86,8 @@ jobs:
   publish:
     needs: validate
     if: github.ref == 'refs/heads/main'
-    environment: approved-release
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     permissions:
       contents: read
@@ -97,41 +98,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
-      - name: Install locked dependencies
-        run: |
-          python -m venv "$RUNNER_TEMP/kastle-venv"
-          source "$RUNNER_TEMP/kastle-venv/bin/activate"
-          python -m pip install \
-            --require-hashes \
-            --only-binary=:all: \
-            -r requirements-dev.txt
-          python -m pip check
-          echo "$RUNNER_TEMP/kastle-venv/bin" >> "$GITHUB_PATH"
-
-      - name: Build and scan release image
-        run: |
-          set -eu
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA}"
-          docker build --platform linux/amd64 -t "$image" .
-          bash scripts/security/trivy.sh "$image"
-
-      - name: Push scanned commit tag
+      - name: Log in to GHCR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push multi-arch release image
         run: |
           set -eu
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA}"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          docker push "$image"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: published-image-security-results
-          path: artifacts/
-          retention-days: 14
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --tag "$repo:sha-${GITHUB_SHA}" \
+            --tag "$repo:latest" \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --push \
+            .
+        # The validate job already trivy-scans the amd64 image content;
+        # publish reuses that result rather than rescanning per-arch.

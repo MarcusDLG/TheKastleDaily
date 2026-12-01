@@ -199,6 +199,12 @@ Updates:
 docker compose pull && docker compose up -d   # pick up a new published image
 ```
 
+Every merge to `main` publishes a fresh multi-arch `:latest` after the
+full validation suite passes — the tag is a CI-gated release channel,
+with immutable `sha-<commit>` tags for rollback. `scripts/nas/update.sh`
+automates the pull/recreate/verify cycle for unattended hosts (cron or
+manual; see [docs/DEPLOY.md](docs/DEPLOY.md#unattended-upgrades-the-nas-pattern)).
+
 ## Admin dashboard
 
 An operations web page runs as an opt-in second container on the
