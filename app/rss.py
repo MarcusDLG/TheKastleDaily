@@ -11,7 +11,10 @@ from urllib.parse import urlsplit, urlunsplit
 
 import feedparser
 
-MAX_BYTES = 2 * 1024 * 1024
+# 8 MiB — content-heavy publishers embed full articles in their feeds
+# (Tom's Hardware runs ~4 MiB); the cap only guards memory and fetch
+# time against abusive responses, and parsing is capped at MAX_ITEMS.
+MAX_BYTES = 8 * 1024 * 1024
 MAX_ITEMS = 200
 TIMEOUT = 5
 

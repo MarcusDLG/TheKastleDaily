@@ -77,6 +77,35 @@ def test_invalid_endpoint(endpoint):
         rss.fetch_feed(endpoint, None, None)
 
 
+class _StubResponse:
+    """Minimal http.client response stand-in: identity encoding,
+    length decremented as bytes are consumed."""
+
+    def __init__(self, body: bytes):
+        self._body = body
+        self.length = len(body)
+        self._pos = 0
+
+    def getheader(self, name, default=None):
+        return default
+
+    def read1(self, n):
+        chunk = self._body[self._pos:self._pos + n]
+        self._pos += len(chunk)
+        self.length -= len(chunk)
+        return chunk
+
+
+def test_read_body_accepts_within_limit():
+    body = b"x" * 999
+    assert rss._read_body(_StubResponse(body), limit=1000) == body
+
+
+def test_read_body_rejects_over_limit():
+    with pytest.raises(rss.FeedError, match="response_too_large"):
+        rss._read_body(_StubResponse(b"x" * 1001), limit=1000)
+
+
 def test_reject_non_public_dns(monkeypatch):
     monkeypatch.setattr(
         rss.socket,
