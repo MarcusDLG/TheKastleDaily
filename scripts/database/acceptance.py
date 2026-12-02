@@ -40,15 +40,21 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as scratch:
         database = Path(scratch) / "kastle.db"
 
+        # Migration idempotency and zero model drift.
+        run_alembic(database, "upgrade", "head")
+        run_alembic(database, "upgrade", "head")
+        run_alembic(database, "check")
+
         # Migrations must survive populated databases: batch table rebuilds
         # (0007's sources copy-and-rename) fail under foreign-key
         # enforcement the moment child rows reference the parent. Seed the
-        # dependency chain at the pre-rebuild revision, then upgrade
-        # through it. sqlite3 leaves enforcement off by default, so the
-        # seeding itself cannot mask a broken migration.
-        run_alembic(database, "upgrade", "0006_delivery_recipients")
+        # dependency chain at the pre-rebuild revision in an isolated
+        # database, then upgrade through it. sqlite3 leaves enforcement off
+        # by default, so the seeding itself cannot mask a broken migration.
+        regression = Path(scratch) / "migration-regression.db"
+        run_alembic(regression, "upgrade", "0006_delivery_recipients")
         ids = {name: uuid.uuid4().hex for name in ("source", "run", "article", "link")}
-        seed = sqlite3.connect(database)
+        seed = sqlite3.connect(regression)
         seed.execute(
             "INSERT INTO sources (id, kind, endpoint, publisher, category,"
             " licensing_note, approval, created_at) VALUES (?,"
@@ -78,12 +84,8 @@ def main() -> int:
         seed.commit()
         seed.close()
 
-        # Migration idempotency and zero model drift.
-        run_alembic(database, "upgrade", "head")
-        run_alembic(database, "upgrade", "head")
-        run_alembic(database, "check")
-
-        migrated = sqlite3.connect(database)
+        run_alembic(regression, "upgrade", "head")
+        migrated = sqlite3.connect(regression)
         survivors = migrated.execute(
             "SELECT COUNT(*) FROM article_sources WHERE id = ?",
             (ids["link"],),
