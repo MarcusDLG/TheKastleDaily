@@ -131,6 +131,14 @@ it on the host, schedule it in cron every few hours, and run the same
 script by hand whenever an immediate upgrade is wanted — the two paths
 cannot drift because they are the same script.
 
+Synology cron caveat: busybox `crond` reads `/etc/crontab` only at
+startup. After editing the crontab — including re-adding entries after
+a DSM upgrade rewrites the file — restart the daemon or the new entries
+silently never fire: `sudo systemctl restart crond`. Evidence of a
+working schedule is the log file the entry writes (for example
+`update.log`); absence of the log after a scheduled time has passed
+means the daemon never reloaded, not that the script failed.
+
 ## Optional: AWS Secrets Manager
 
 On an AWS host you can keep the app secrets out of the `.env` file
