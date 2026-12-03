@@ -131,13 +131,27 @@ it on the host, schedule it in cron every few hours, and run the same
 script by hand whenever an immediate upgrade is wanted — the two paths
 cannot drift because they are the same script.
 
-Synology cron caveat: busybox `crond` reads `/etc/crontab` only at
-startup. After editing the crontab — including re-adding entries after
-a DSM upgrade rewrites the file — restart the daemon or the new entries
-silently never fire: `sudo systemctl restart crond`. Evidence of a
-working schedule is the log file the entry writes (for example
-`update.log`); absence of the log after a scheduled time has passed
-means the daemon never reloaded, not that the script failed.
+Synology cron caveats. The canonical entries, assuming the docker
+user is `Kastle`:
+
+```
+7 */3 * * * Kastle sh /volume1/docker/kastle/update.sh >> /volume1/docker/kastle/update.log 2>&1
+37 8 * * * Kastle sh /volume1/docker/kastle/backup.sh >> /volume1/docker/kastle/backup.log 2>&1
+```
+
+Two silent failure modes, both observed:
+
+- **Username case matters.** Cron resolves the user field strictly;
+  `kastle` is not `Kastle` even though ssh accepts either. A wrong-case
+  entry is discarded without a trace. Check with `id <user>` on the NAS.
+- **busybox `crond` reads `/etc/crontab` only at startup.** After
+  editing the crontab — including re-adding entries after a DSM upgrade
+  rewrites the file — restart the daemon or the new entries never fire:
+  `sudo systemctl restart crond`.
+
+Evidence of a working schedule is the log file the entry writes (for
+example `update.log`); absence of the log after a scheduled time has
+passed means the job never started, not that the script failed.
 
 ## Optional: AWS Secrets Manager
 
