@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from app.selection import Candidate, allocate_slots, select_stories
@@ -142,3 +142,72 @@ def test_expired_pins_are_not_selected():
     plan = select_stories([candidate(1, "pinned", age=40)], 15, WEIGHTS, CUTOFF)
     assert plan["pinned"] == 0
     assert plan["stories"] == []
+
+
+def one_per_section():
+    return [candidate(100 + index, category) for index, category in enumerate(WEIGHTS)]
+
+
+def test_rotation_cycles_each_section_through_the_lead():
+    leads = set()
+    for seed in range(len(WEIGHTS)):
+        plan = select_stories(one_per_section(), 15, WEIGHTS, CUTOFF, rotation_seed=seed)
+        leads.add(plan["stories"][0]["category"])
+    assert leads == set(WEIGHTS)
+
+
+def test_consecutive_days_rotate_the_lead_by_one_section():
+    seed = date(2026, 12, 9).toordinal()
+    today = select_stories(one_per_section(), 15, WEIGHTS, CUTOFF, rotation_seed=seed)
+    tomorrow = select_stories(
+        one_per_section(), 15, WEIGHTS, CUTOFF, rotation_seed=seed + 1
+    )
+    categories = list(WEIGHTS)
+    assert categories.index(tomorrow["stories"][0]["category"]) == (
+        categories.index(today["stories"][0]["category"]) + 1
+    ) % len(categories)
+
+
+def test_rotation_is_deterministic_for_the_same_seed():
+    first = select_stories(one_per_section(), 15, WEIGHTS, CUTOFF, rotation_seed=7)
+    second = select_stories(one_per_section(), 15, WEIGHTS, CUTOFF, rotation_seed=7)
+    assert first["stories"] == second["stories"]
+
+
+def test_rotation_changes_order_not_content():
+    base = select_stories(one_per_section(), 15, WEIGHTS, CUTOFF, rotation_seed=0)
+    rotated = select_stories(one_per_section(), 15, WEIGHTS, CUTOFF, rotation_seed=5)
+    assert sorted(base["stories"], key=lambda row: row["article_id"]) == sorted(
+        rotated["stories"], key=lambda row: row["article_id"]
+    )
+    assert [row["article_id"] for row in base["stories"]] != [
+        row["article_id"] for row in rotated["stories"]
+    ]
+    assert base["coverage"] == rotated["coverage"]
+
+
+def test_pins_lead_at_any_rotation():
+    candidates = [candidate(1, "pinned")] + one_per_section()
+    for seed in range(len(WEIGHTS)):
+        plan = select_stories(candidates, 15, WEIGHTS, CUTOFF, rotation_seed=seed)
+        assert plan["stories"][0]["category"] == "pinned"
+
+
+def test_rotation_seed_defaults_to_the_cutoff_date():
+    implicit = select_stories(one_per_section(), 15, WEIGHTS, CUTOFF)
+    explicit = select_stories(
+        one_per_section(), 15, WEIGHTS, CUTOFF, rotation_seed=CUTOFF.date().toordinal()
+    )
+    assert implicit["stories"] == explicit["stories"]
+
+
+def test_rotation_preserves_recency_order_within_sections():
+    candidates = [
+        candidate(1, "motorsport", age=1),
+        candidate(2, "motorsport"),
+        candidate(3, "technology_ai"),
+    ]
+    for seed in range(len(WEIGHTS)):
+        plan = select_stories(candidates, 15, WEIGHTS, CUTOFF, rotation_seed=seed)
+        titles = [row["title"] for row in plan["stories"]]
+        assert titles.index("Headline 2") < titles.index("Headline 1")
