@@ -51,7 +51,7 @@ def allocate_slots(target, weights):
     return quotas
 
 
-def select_stories(candidates, target, weights, cutoff):
+def select_stories(candidates, target, weights, cutoff, rotation_seed=None):
     # Pinned candidates lead the paper: they bypass section quotas (their
     # category carries no weight, so the fill pass below ignores them by
     # construction) but yield their slots to the edition target.
@@ -103,7 +103,15 @@ def select_stories(candidates, target, weights, cutoff):
             counts[item.category] += 1
             selected.append(item)
 
-        category_order = {category: index for index, category in enumerate(weights)}
+        # Section order rotates daily: the same category must not lead every
+        # edition. Seeded by the edition date so re-rendering a day reproduces
+        # its layout exactly, while consecutive dates shift the lead by one.
+        if rotation_seed is None:
+            rotation_seed = cutoff.date().toordinal()
+        categories = list(weights)
+        offset = rotation_seed % len(categories)
+        rotated = categories[offset:] + categories[:offset]
+        category_order = {category: index for index, category in enumerate(rotated)}
         selected.sort(
             key=lambda item: (
                 category_order[item.category],
@@ -189,7 +197,11 @@ def build_plan(edition_date=None, engine=None):
         with session_factory(engine)() as session:
             candidates = read_candidates(session, cutoff, edition_date)
         plan = select_stories(
-            candidates, config["target_articles"], config["weights"], cutoff
+            candidates,
+            config["target_articles"],
+            config["weights"],
+            cutoff,
+            rotation_seed=edition_date.toordinal(),
         )
     finally:
         if own_engine:
