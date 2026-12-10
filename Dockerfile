@@ -7,9 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY requirements.txt .
 
-# CVE-2026-124851: libzstd1 fix (deb13u1) predates the pinned base rebuild.
+# Security fixes absent from the pinned base rebuild: libzstd1
+# (CVE-2026-124851), glibc (CVE-2026-136270), openssl (CVE-2026-107494,
+# CVE-2026-124709).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+    libzstd1 libc-bin libc6 libssl3t64 openssl openssl-provider-legacy \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python -m pip install \
