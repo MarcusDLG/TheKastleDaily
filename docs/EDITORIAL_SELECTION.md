@@ -17,6 +17,14 @@ the plan reports the missing coverage and the command exits with status
 explicitly. Drafting, pagination, EPUB rendering and delivery are
 separate steps.
 
+Section order in the edition rotates daily: the lead category is
+seeded by the edition date (its ordinal modulo the number of weighted
+categories), so re-rendering a day reproduces its layout exactly while
+consecutive editions shift every section by one position. Rotation
+affects ordering only — never the selection itself — and pinned
+stories always lead ahead of every section. Within a section, stories
+remain recency-ordered.
+
 The source registration command (see [RSS ingestion](RSS_INGESTION.md))
 adds the verified personal feed registry. It preserves existing approval
 decisions. Reddit is outside this pipeline.

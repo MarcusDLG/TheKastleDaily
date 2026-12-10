@@ -22,6 +22,11 @@ updates:
     open-pull-requests-limit: 3
     commit-message:
       prefix: "deps(docker)"
+    # Python runtime migrations are deliberate projects, not drive-by
+    # bumps: 3.12 is supported until 2028-10.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
