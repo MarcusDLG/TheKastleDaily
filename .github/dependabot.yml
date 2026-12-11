@@ -11,6 +11,12 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "deps(python)"
+    # One grouped PR per week: individual per-dependency branches
+    # conflict with each other in the hash-locked requirements files.
+    groups:
+      python-deps:
+        patterns:
+          - "*"
 
   - package-ecosystem: "docker"
     directory: "/"
@@ -38,3 +44,9 @@ updates:
     open-pull-requests-limit: 3
     commit-message:
       prefix: "deps(actions)"
+    # Grouped for the same reason: adjacent sha pins in workflow files
+    # make sibling branches unmergeable after the first lands.
+    groups:
+      actions-deps:
+        patterns:
+          - "*"
