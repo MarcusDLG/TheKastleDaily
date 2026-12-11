@@ -3,6 +3,30 @@ M00 regression: exact editorial configuration, static network isolation, worker 
 
 Future gates: source timeout/malformed payload/duplicate/quota tests, attribution and injection resistance, ranking distribution, DST and concurrent-run idempotency, EPUB validation and Kindle receipt, SMTP uncertainty, authentication/authorization and CSRF, MCP scopes, backup restoration and NAS performance. Use fixtures and mocks, never production secrets in PR CI. Record results in PROJECT_STATUS. No merge without explicit approval.
 
+## Toolchain maintenance
+
+The pinned development tools that enforce these gates — ruff, pytest,
+bandit and pip-audit — are not runtime dependencies. Upgrading them
+redefines what the codebase is allowed to look like, so a bot-driven
+bump can force refactoring work and stall unrelated dependency flow.
+Dependabot therefore excludes ruff from automated version updates;
+security updates for every pinned tool still fire, since dependabot
+`update-types` ignores affect version updates only.
+
+Tool upgrades are deliberate maintenance events:
+
+- one dedicated PR per tool, reviewed on its own merits
+- violation-remediation work belongs in that PR, never as blanket
+  suppressions and never mixed into runtime dependency updates
+- lint and test rules are not weakened to absorb an upgrade
+
+A quarterly toolchain review covers every pinned development tool —
+ruff, pytest, bandit, pip-audit — plus the Python runtime and Debian
+base-image posture. Cadence: the first week of January, April, July
+and October. Each review checks current versions against the pins,
+reads the upstream changelogs, and either opens the dedicated upgrade
+PRs or records the decision to stay.
+
 ## M00 acceptance evidence
 
 Assessment date: 2026-11-24.
