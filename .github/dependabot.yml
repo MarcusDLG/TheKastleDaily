@@ -17,6 +17,18 @@ updates:
       python-deps:
         patterns:
           - "*"
+    ignore:
+      # Lint toolchain upgrades are deliberate maintenance events with
+      # dedicated PRs (docs/TESTING.md), not bot-driven bumps: a new
+      # ruff enforces new rules against the codebase, so its upgrade
+      # forces refactoring work that runtime dependency flow must not
+      # wait on. update-types ignores version updates only; security
+      # updates for ruff still fire, by dependabot construction.
+      - dependency-name: "ruff"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
 
   - package-ecosystem: "docker"
     directory: "/"
