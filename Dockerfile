@@ -9,10 +9,11 @@ COPY requirements.txt .
 
 # Security fixes absent from the pinned base rebuild: libzstd1
 # (CVE-2026-124851), glibc (CVE-2026-136270), openssl (CVE-2026-107494,
-# CVE-2026-124709).
+# CVE-2026-124709), and shadow (CVE-2026-150246).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
     libzstd1 libc-bin libc6 libssl3t64 openssl openssl-provider-legacy \
+    login.defs passwd \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python -m pip install \
