@@ -63,16 +63,18 @@ transport failures degrade the adapter for the rest of the pass.
 estimates cost. No call is made without a configured key, and tests
 inject the transport.
 
-gpt-5-family models spend completion tokens on reasoning before
-content, so `OPENAI_REASONING_EFFORT` (default `low`, gpt-5-family
-only) bounds that spend and the completion cap leaves headroom for
-both reasoning and output — an undersized cap makes the model return
-empty content. A reply that is not valid JSON — or that parses but
-violates the draft contract — gets one repair attempt feeding the
-rejected reply and the reason back before the story is blocked.
+Reasoning models spend completion tokens before content, so
+`OPENAI_REASONING_EFFORT` (default `low`; supported values are
+model-dependent) bounds that spend and the completion cap leaves
+headroom for both reasoning and output — an undersized cap makes the
+model return empty content. A reply that is not valid JSON — or that
+parses but violates the draft contract — gets one repair attempt feeding
+the rejected reply and the reason back before the story is blocked.
 Blocked stories record a per-story reason on
 `editorial_runs.error_detail` (a capped JSON list) alongside the
-`stories_blocked` error code.
+`stories_blocked` error code. Provider-degraded and cost-cap declines
+carry their own reason rather than collapsing into an opaque generator
+decline.
 
 ## Provenance
 
@@ -91,7 +93,11 @@ The run record also stores the selection plan JSON, so the edition
 build is a pure function of the run: plan plus persisted drafts.
 
 `python -m app.schedule --once` now runs migrations, registration,
-ingestion, selection, drafting and the edition build. Per-story fetch or
-validation failures never fail the pass; they surface in the drafting
-summary and the run record. Inspect `editorial_runs`, `editorial_stories`,
-`editorial_evidence` and `evidence_acquisitions` for outcomes.
+ingestion, selection, drafting and the edition build. Isolated per-story
+fetch or validation failures do not fail the pass when the surviving
+stories still render an edition. If no story — or no reserve-category
+story — survives drafting, the run is marked `failed` rather than
+`succeeded`, so the scheduler's bounded retry budget can draft the day
+again instead of treating an empty run as final. Inspect
+`editorial_runs`, `editorial_stories`, `editorial_evidence` and
+`evidence_acquisitions` for outcomes.

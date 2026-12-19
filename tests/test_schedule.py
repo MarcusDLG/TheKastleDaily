@@ -1,7 +1,13 @@
+import json
 from datetime import UTC, datetime, time as dtime
 from zoneinfo import ZoneInfo
 
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
+
 from app import schedule
+from app.models import Base
 
 ZONE = ZoneInfo("America/New_York")
 AT = dtime(7, 0)
@@ -83,3 +89,65 @@ def test_failed_attempts_are_counted_per_edition(tmp_path):
     # A new edition day resets the retry budget.
     schedule.write_state(path, last_edition="2026-11-25", failed_attempts=0)
     assert schedule.read_state(path)["failed_attempts"] == 0
+
+
+def test_failed_drafting_fails_the_pipeline_after_reporting(
+    tmp_path, monkeypatch, capsys
+):
+    import alembic.config
+    import app.build
+    import app.database
+    import app.delivery
+    import app.drafting
+    import app.ingest
+    import app.intake
+    import app.openai
+    import app.pilot
+    import app.retention
+    import app.selection
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    monkeypatch.setenv("KASTLE_DB", str(tmp_path / "kastle.db"))
+    monkeypatch.setattr(alembic.config, "main", lambda argv: None)
+    monkeypatch.setattr(app.database, "database_engine", lambda: engine)
+    monkeypatch.setattr(app.pilot, "register_sources", lambda connection: None)
+    monkeypatch.setattr(app.delivery, "sync_recipients", lambda session: None)
+    monkeypatch.setattr(app.ingest, "ingest_sources", lambda factory: {"status": "ingested"})
+    monkeypatch.setattr(
+        app.intake, "poll_intake_safely", lambda factory: {"status": "succeeded"}
+    )
+    monkeypatch.setattr(
+        app.selection,
+        "build_plan",
+        lambda engine: {"edition_date": "2026-11-25", "coverage_floor_met": True},
+    )
+    monkeypatch.setattr(app.openai, "openai_generator", lambda: None)
+    monkeypatch.setattr(
+        app.drafting,
+        "run_drafting",
+        lambda session, plan, generator: {
+            "edition_date": plan["edition_date"],
+            "status": "failed",
+            "error": "stories_blocked",
+            "drafted": 0,
+            "blocked": 10,
+        },
+    )
+    monkeypatch.setattr(app.build, "latest_succeeded_run", lambda session, day: None)
+    monkeypatch.setattr(app.delivery, "drain_safely", lambda engine: {"status": "drained"})
+    monkeypatch.setattr(
+        app.retention, "prune", lambda session, directory: {"status": "pruned"}
+    )
+
+    with pytest.raises(RuntimeError, match="no renderable stories"):
+        schedule.run_pipeline()
+
+    report = json.loads(capsys.readouterr().out)
+    assert report["drafting"]["status"] == "failed"
+    assert report["drafting"]["error"] == "stories_blocked"
+    assert report["edition"] == {"status": "skipped", "reason": "no_drafted_run"}

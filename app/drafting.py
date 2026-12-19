@@ -28,6 +28,7 @@ from app.models import (
     EditorialStory,
     EvidenceAcquisition,
 )
+from app.selection import RESERVED
 
 MIN_PARAGRAPHS = 2
 MAX_PARAGRAPHS = 4
@@ -48,7 +49,9 @@ class Generator(Protocol):
     """Turns one selected story plus extracted evidence into a draft.
 
     `generate` may return None to decline a story. Implementations report
-    usage on the run record via the token and cost attributes. `check`,
+    usage on the run record via the token and cost attributes and may expose
+    a provider-specific `decline_reason` for the run's blocked-story detail.
+    `check`,
     when given, returns a rejection reason (or None when the output is
     acceptable) so providers can repair before the story is blocked.
     """
@@ -161,6 +164,7 @@ def run_drafting(
     session.flush()
 
     drafted = 0
+    drafted_categories = set()
     blocked = 0
     blocked_reasons = []
     for rank, story in enumerate(plan["stories"], start=1):
@@ -204,7 +208,11 @@ def run_drafting(
                 check=check,
             )
             if generated is None:
-                raise ValueError("generator declined the story")
+                reason = "generator declined the story"
+                detail = getattr(generator, "decline_reason", None)
+                if detail:
+                    reason = f"{reason}: {detail}"
+                raise ValueError(reason)
             output = validate_draft(generated, allowed)
         except (ValueError, AttributeError, TypeError) as error:
             blocked += 1
@@ -235,23 +243,35 @@ def run_drafting(
                 )
             )
         drafted += 1
+        drafted_categories.add(story["category"])
 
-    run.status = "succeeded"
+    renderable = drafted > 0 and any(
+        category in RESERVED for category in drafted_categories
+    )
+    run.status = "succeeded" if renderable else "failed"
     if blocked:
         run.error_code = "stories_blocked"
         run.error_detail = json.dumps(blocked_reasons[:10])
+    elif not renderable:
+        run.error_code = "no_renderable_stories"
+        run.error_detail = json.dumps(
+            [{"rank": "?", "reason": "no drafted reserve-category stories"}]
+        )
     run.finished_at = datetime.now(UTC)
     run.input_tokens = generator.input_tokens
     run.output_tokens = generator.output_tokens
     run.estimated_cost_usd = generator.estimated_cost_usd
     session.flush()
-    return {
+    result = {
         "edition_date": plan["edition_date"],
-        "status": "drafted",
+        "status": "drafted" if renderable else "failed",
         "run_id": str(run.id),
         "drafted": drafted,
         "blocked": blocked,
     }
+    if not renderable:
+        result["error"] = run.error_code
+    return result
 
 
 def to_render_drafts(session, run_id):

@@ -106,8 +106,8 @@ working default:
 | `KINDLE_ADDRESS` | One `@kindle.com` address, or comma-separated for several |
 | `INTAKE_ALLOWED_SENDERS` | Optional — comma-separated email addresses allowed to pin links by forwarding them to the sender mailbox; empty disables intake |
 | `OPENAI_API_KEY` | Optional — model-drafted editorial copy; empty falls back to the local template generator |
-| `OPENAI_MODEL` | Default `gpt-5-mini` |
-| `OPENAI_REASONING_EFFORT` | `minimal`/`low`/`medium`/`high` — default `low` |
+| `OPENAI_MODEL` | Default `gpt-6.1-terra` |
+| `OPENAI_REASONING_EFFORT` | `none`/`low`/`medium`/`high`/`xhigh`/`max` — default `low` |
 | `OPENAI_MAX_COST_USD` | Per-edition cost cap, default `0.50` — drafting declines past the cap |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Optional — enables the admin dashboard's write surfaces; unset is read-only |
 | `SECRETS_BACKEND` / `SECRETS_PREFIX` | Optional — `aws` resolves secrets from AWS Secrets Manager instead of `.env` ([SECRETS.md](docs/SECRETS.md)) |

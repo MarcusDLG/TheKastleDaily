@@ -85,7 +85,7 @@ def seed_chain(session, stamp, title, edition_day):
     session.add(acquisition)
     run = EditorialRun(
         edition_date=edition_day,
-        model="openai/gpt-5-mini",
+        model="openai/gpt-6.1-terra",
         status="succeeded",
         created_at=stamp,
     )
