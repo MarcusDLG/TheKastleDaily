@@ -6,7 +6,7 @@ OpenAI + SMTP): nothing listens, nothing needs a public port.
 
 Target: any Docker host with outbound internet (a $5 Lightsail VM, a
 home server, a Raspberry Pi 4+). Daily cost beyond the host: roughly
-$0.02–0.05 of OpenAI usage per edition.
+$0.03–0.08 of OpenAI usage per edition.
 
 ## 1. `compose.yaml`
 
@@ -28,7 +28,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       KINDLE_ADDRESS: ${KINDLE_ADDRESS:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6.1-terra}
       OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT:-low}
       OPENAI_MAX_COST_USD: ${OPENAI_MAX_COST_USD:-0.50}
       SECRETS_BACKEND: ${SECRETS_BACKEND:-env}

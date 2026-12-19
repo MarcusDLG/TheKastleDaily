@@ -239,14 +239,21 @@ def test_losing_the_reserved_story_fails_the_build(sessions, tmp_path):
     with sessions() as session:
         reserved = seed(session, "sim_racing", "League recap")
         other = seed(session, "motorsport", "Race report")
-        run = draft(
+        result = run_drafting(
             session,
             plan_for(
                 (other, "motorsport", False),
                 (reserved, "sim_racing", True),
             ),
-            deny={reserved.canonical_url},
+            fetch=fetch_stub({reserved.canonical_url}),
+            extract=extract_stub(),
         )
+        assert result["status"] == "failed"
+        # Legacy zero-reserve runs may already be marked succeeded in production;
+        # the builder must still refuse them defensively.
+        run = session.scalar(select(EditorialRun))
+        run.status = "succeeded"
+        session.flush()
 
         result = build_edition(session, run, tmp_path)
         assert result["status"] == "failed"
@@ -280,11 +287,19 @@ def test_failed_build_recovers_on_retry(sessions, tmp_path):
 def test_all_blocked_stories_fail_the_build(sessions, tmp_path):
     with sessions() as session:
         article = seed(session, "sim_racing", "League recap")
-        run = draft(
+        result = run_drafting(
             session,
             plan_for((article, "sim_racing", True)),
-            deny={article.canonical_url},
+            fetch=fetch_stub({article.canonical_url}),
+            extract=extract_stub(),
         )
+        assert result["status"] == "failed"
+        # Preserve coverage for legacy rows created before empty runs were
+        # recorded as failed: a succeeded-looking empty run still cannot build.
+        run = session.scalar(select(EditorialRun))
+        run.status = "succeeded"
+        session.flush()
+
         result = build_edition(session, run, tmp_path)
         assert result["status"] == "failed"
         assert "No drafted stories" in result["error"]

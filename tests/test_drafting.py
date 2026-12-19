@@ -105,8 +105,8 @@ def plan_for(*articles):
                 "title": "Fixture headline",
                 "url": article.canonical_url,
                 "publisher": "Fixture Press",
-                "category": "motorsport",
-                "reserved": False,
+                "category": "maker_fabrication",
+                "reserved": True,
                 "archived": False,
             }
             for article in articles
@@ -141,7 +141,7 @@ def test_drafting_records_stories_and_evidence(sessions):
         assert result["status"] == "drafted" and result["drafted"] == 1
 
         story = session.scalar(select(EditorialStory))
-        assert story.category == "motorsport"
+        assert story.category == "maker_fabrication"
         assert story.headline == "Fixture headline"
         assert story.body.count("\n\n") == 2
 
@@ -198,6 +198,7 @@ def test_failed_evidence_blocks_story(sessions):
             session, plan_for(article), fetch=deny, extract=extract_stub()
         )
         assert result["blocked"] == 1 and result["drafted"] == 0
+        assert result["status"] == "failed"
         assert session.scalar(select(EditorialStory)) is None
 
         acquisition = session.scalar(select(EvidenceAcquisition))
@@ -205,6 +206,7 @@ def test_failed_evidence_blocks_story(sessions):
         assert acquisition.detail == "http_403"
 
         run = session.scalar(select(EditorialRun))
+        assert run.status == "failed"
         assert run.error_code == "stories_blocked"
 
 
@@ -252,6 +254,7 @@ def test_invalid_model_output_blocks_review(sessions):
             generator=MockGenerator(bad),
         )
         assert result["blocked"] == 1
+        assert result["status"] == "failed"
         assert session.scalar(select(EditorialStory)) is None
 
 
@@ -266,9 +269,35 @@ def test_generator_decline_and_usage_recorded(sessions):
             generator=MockGenerator(None),
         )
         assert result["blocked"] == 1
+        assert result["status"] == "failed"
         run = session.scalar(select(EditorialRun))
+        assert run.status == "failed"
         assert (run.input_tokens, run.output_tokens) == (10, 20)
         assert run.estimated_cost_usd == Decimal("0.001")
+
+
+def test_zero_story_run_does_not_suppress_retry(sessions):
+    with sessions() as session:
+        article = seed(session)
+        first = run_drafting(
+            session,
+            plan_for(article),
+            fetch=fetch_stub(),
+            extract=extract_stub(),
+            generator=MockGenerator(None),
+        )
+        assert first["status"] == "failed"
+
+        second = run_drafting(
+            session,
+            plan_for(article),
+            fetch=fetch_stub(),
+            extract=extract_stub(),
+        )
+        assert second["status"] == "drafted"
+        assert second["drafted"] == 1
+        assert len(session.scalars(select(EditorialRun)).all()) == 2
+        assert len(session.scalars(select(EditorialStory)).all()) == 1
 
 
 def test_injection_text_is_only_quoted_data(sessions):

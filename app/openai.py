@@ -30,9 +30,9 @@ TIMEOUT = 30
 MAX_COMPLETION_TOKENS = 8000
 DEGRADE_AFTER_FAILURES = 2
 
-DEFAULT_MODEL = "gpt-5-mini"
-# gpt-5-mini spends completion tokens on reasoning before content; low
-# effort is plenty for summarization and keeps the budget for output.
+DEFAULT_MODEL = "gpt-6.1-terra"
+# Reasoning models spend completion tokens before content; low effort is
+# plenty for summarization and keeps the budget for output.
 DEFAULT_REASONING_EFFORT = "low"
 DEFAULT_MAX_COST_USD = Decimal("0.50")
 
@@ -40,6 +40,9 @@ DEFAULT_MAX_COST_USD = Decimal("0.50")
 # OPENAI_INPUT_COST_PER_MTOK / OPENAI_OUTPUT_COST_PER_MTOK, and verify
 # current pricing before changing the default model.
 PRICING = {
+    "gpt-6.1-terra": (Decimal("1.00"), Decimal("5.00")),
+    "gpt-6-luna": (Decimal("0.10"), Decimal("0.50")),
+    "gpt-5.4-mini": (Decimal("0.75"), Decimal("4.50")),
     "gpt-5-mini": (Decimal("0.25"), Decimal("2.00")),
     "gpt-5-nano": (Decimal("0.05"), Decimal("0.40")),
     "gpt-4o-mini": (Decimal("0.15"), Decimal("0.60")),
@@ -161,8 +164,10 @@ class OpenAIGenerator:
         self.input_tokens = 0
         self.output_tokens = 0
         self.estimated_cost_usd = Decimal("0")
+        self.decline_reason = None
         self._failures = 0
         self._degraded = False
+        self._provider_error = None
 
     @classmethod
     def from_env(cls):
@@ -227,14 +232,20 @@ class OpenAIGenerator:
         """POST one completion; transport failures count toward degrade."""
         try:
             response = self._transport(self._payload(messages), self.api_key)
-        except ProviderError:
+        except ProviderError as error:
+            self._provider_error = str(error)
             self._failures += 1
             if self._failures >= DEGRADE_AFTER_FAILURES:
                 self._degraded = True
             return None
         self._failures = 0
+        self._provider_error = None
         self._bill(response.get("usage") or {})
         return response
+
+    def _decline(self, reason: str) -> None:
+        self.decline_reason = reason
+        return None
 
     def generate(
         self,
@@ -242,13 +253,19 @@ class OpenAIGenerator:
         evidence_text: str,
         check: Callable[[DraftOutput], str | None] | None = None,
     ) -> DraftOutput | None:
-        if self._degraded or self.estimated_cost_usd >= self.max_cost_usd:
-            return None
+        if self._degraded:
+            detail = self._provider_error or "transport failure"
+            return self._decline(
+                f"provider degraded after repeated transport failures ({detail})"
+            )
+        if self.estimated_cost_usd >= self.max_cost_usd:
+            return self._decline("cost cap reached")
         messages = self._messages(story, evidence_text)
         for attempt in range(2):
             response = self._request(messages)
             if response is None:
-                return None
+                detail = self._provider_error or "transport failure"
+                return self._decline(f"provider transport failure ({detail})")
             content = ""
             error = "Model output violated the draft schema"
             repair = REPAIR_PROMPT
@@ -265,9 +282,11 @@ class OpenAIGenerator:
                     error += f": {content[:160]!r}"
             else:
                 if check is None:
+                    self.decline_reason = None
                     return output
                 reason = check(output)
                 if reason is None:
+                    self.decline_reason = None
                     return output
                 error = reason
                 repair = REJECTED_PROMPT.format(reason=reason)

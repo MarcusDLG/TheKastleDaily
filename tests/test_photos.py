@@ -225,7 +225,7 @@ def test_render_drafts_attach_photo_with_credit(sessions, tmp_path, monkeypatch)
         article = seed(session)
         run = run_drafting(
             session,
-            plan_for((article, "motorsport", False)),
+            plan_for((article, "sim_racing", True)),
             fetch=fetch_stub(),
             extract=extract_stub(),
             fetch_image=image_stub(),
@@ -250,7 +250,7 @@ def test_render_drafts_fall_back_to_headline_alt(sessions, tmp_path, monkeypatch
         page = b'<html><head><meta property="og:image" content="/lead.jpg"></head></html>'
         run = run_drafting(
             session,
-            plan_for((article, "motorsport", False)),
+            plan_for((article, "sim_racing", True)),
             fetch=fetch_stub(page),
             extract=extract_stub(),
             fetch_image=image_stub(),

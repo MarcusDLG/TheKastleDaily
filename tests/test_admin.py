@@ -86,7 +86,7 @@ def seed_dashboard(session):
     session.flush()
     run = EditorialRun(
         edition_date=date(2026, 11, 25),
-        model="openai/gpt-5-mini",
+        model="openai/gpt-6.1-terra",
         status="succeeded",
         error_code="stories_blocked",
         error_detail=json.dumps(

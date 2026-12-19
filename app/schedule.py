@@ -156,6 +156,11 @@ def run_pipeline() -> None:
                 indent=2,
             )
         )
+        if drafting.get("status") == "failed":
+            raise RuntimeError(
+                "Drafting produced no renderable stories: "
+                f"{drafting.get('error') or 'no_renderable_stories'}"
+            )
         if edition["status"] == "failed":
             raise RuntimeError(f"Edition build failed: {edition['error']}")
     finally:
