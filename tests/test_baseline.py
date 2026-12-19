@@ -80,3 +80,9 @@ def test_admin_service_exposure():
     assert 'no-new-privileges:true' in admin['security_opt']
     for mapping in admin.get('ports', []):
         assert str(mapping).startswith('127.0.0.1:')
+
+
+def test_worker_passes_operations_alert_recipient():
+    compose = yaml.safe_load((ROOT / 'compose.yaml').read_text())
+    environment = compose['services']['worker']['environment']
+    assert environment['ALERT_EMAIL'] == '${ALERT_EMAIL:-}'

@@ -67,6 +67,14 @@ is a logged no-op and pending rows simply wait.
 | `SMTP_HOST`, `SMTP_PORT` | Submission endpoint; implicit TLS on 465, STARTTLS otherwise |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | Auth and envelope sender — a dedicated account with an app-specific password |
 | `KINDLE_ADDRESS` | Bootstrap list of `@kindle.com` receive address(es) — one, or comma-separated; additively synced into `delivery_recipients` each pass (removal is admin-owned) |
+| `ALERT_EMAIL` | Optional operations owner address(es) — receives plaintext alerts when delivery reaches terminal `failed`/`ambiguous` or another pipeline issue needs attention |
+
+Terminal and ambiguous delivery outcomes queue an operations alert when
+`ALERT_EMAIL` is configured. The alert store is deduplicated by issue
+key and day, then persisted in `alert-state.json`; temporary alert-SMTP
+failures retry instead of dropping the notification. Ambiguity remains a
+manual reconciliation decision — the alert tells the owner to inspect before
+resending, never to treat the row as safely unsent.
 
 The sender address must be on each Amazon account's *Approved Personal
 Document E-mail List* before the first live send — every recipient

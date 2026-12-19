@@ -14,6 +14,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       INTAKE_ALLOWED_SENDERS: ${INTAKE_ALLOWED_SENDERS:-}
       KINDLE_ADDRESS: ${KINDLE_ADDRESS:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT:-}
@@ -36,7 +37,7 @@ services:
       # The scheduler rewrites run-state.json on every wake (15 minutes).
       test: [CMD, python, -m, app.health]
       interval: 15m
-      timeout: 5s
+      timeout: 30s
       retries: 3
       start_period: 60s
   admin:

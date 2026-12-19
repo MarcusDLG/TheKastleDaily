@@ -27,6 +27,7 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       KINDLE_ADDRESS: ${KINDLE_ADDRESS:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6.1-terra}
       OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT:-low}
@@ -50,6 +51,9 @@ SMTP_PORT=465
 SMTP_USERNAME=your-sender@gmail.com
 SMTP_PASSWORD=your-app-password
 KINDLE_ADDRESS=you@kindle.com      # or a comma-separated list for several Kindles
+
+# Operations owner — receives edition/delivery failure alerts.
+ALERT_EMAIL=you@example.com
 
 # Drafting model — leave empty to fall back to the local template.
 OPENAI_API_KEY=sk-...
@@ -76,6 +80,31 @@ docker compose exec worker python -m app.schedule --once
 
 Watch a pass: `docker compose logs -f worker` — the final JSON reports
 selection, drafting, edition, delivery and retention results.
+
+## Operations alerts
+
+`ALERT_EMAIL` enables plaintext owner alerts over the same SMTP account.
+The worker alerts once per issue when an edition exhausts its automatic
+retries, a `--once` run fails, delivery reaches terminal `failed` or
+`ambiguous`, no enabled recipient exists for a validated edition, the
+outbox drain errors, or the scheduler heartbeat goes stale while the
+container stays alive. Transient SMTP delivery retries do not alert
+because they may still recover.
+
+Pending alerts persist in the data volume and retry on later wakes; a
+stale-scheduler healthcheck also attempts delivery itself. Alerts share
+the same SMTP account as edition delivery. If that account is
+completely unavailable — or the host, Docker daemon or worker process is
+down — there is no remaining local path that can send the notification;
+use an external watchdog for those cases.
+
+Test the path after configuration:
+
+```sh
+docker compose exec worker python -m app.alerts --test
+```
+
+A zero exit means the provider accepted the test message.
 
 ## Optional: operations dashboard
 
@@ -165,6 +194,7 @@ entirely — only an AWS credential lives on the box.
    |---|---|
    | `kastle-daily/SMTP_PASSWORD` | your app password |
    | `kastle-daily/KINDLE_ADDRESS` | you@kindle.com |
+   | `kastle-daily/ALERT_EMAIL` | you@example.com |
    | `kastle-daily/OPENAI_API_KEY` | sk-... |
 
 2. Give the host read access. On **EC2/Fargate**: attach an IAM
