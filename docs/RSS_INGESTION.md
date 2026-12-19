@@ -11,7 +11,7 @@ The implementation starts from post-M02 main at `d9b8e69`.
 
 ## Personal source registry
 
-The registry mirrors the eleven editorial sections in
+The registry mirrors the twelve editorial sections in
 `config/editorial.yaml`. Each feed was verified to serve a valid
 RSS 2.0 or Atom document over HTTPS.
 
@@ -21,6 +21,11 @@ RSS 2.0 or Atom document over HTTPS.
 | RaceFans | Motorsport | https://www.racefans.net/feed/ | Personal feed discovery with publisher attribution. |
 | The Race | Motorsport | https://www.the-race.com/rss/ | Personal feed discovery with publisher attribution. |
 | Sportscar365 | Motorsport | https://sportscar365.com/feed/ | Personal feed discovery with publisher attribution. |
+| Russian Machine Never Breaks | Sports | https://russianmachineneverbreaks.com/feed/ | Personal feed discovery with publisher attribution. |
+| Texas Longhorns Football | Sports | https://texaslonghorns.com/api/v2/rss/xml?path=football | Personal feed discovery with publisher attribution. Official Texas Athletics football feed. |
+| Bavarian Football Works | Sports | https://www.bavarianfootballworks.com/rss/index.xml | Personal feed discovery with publisher attribution. |
+| Buffalo Rumblings | Sports | https://www.buffalorumblings.com/rss/index.xml | Personal feed discovery with publisher attribution. |
+| Big Cat Country | Sports | https://www.bigcatcountry.com/rss/index.xml | Personal feed discovery with publisher attribution. |
 | iRacing | Sim Racing | https://www.iracing.com/feed/ | Personal feed discovery with publisher attribution. |
 | Traxion | Sim Racing | https://traxion.gg/feed/ | Personal feed discovery with publisher attribution. |
 | MacRumors | Technology and AI | https://feeds.macrumors.com/MacRumors-All | Personal feed discovery with publisher attribution. |
@@ -49,6 +54,13 @@ RSS 2.0 or Atom document over HTTPS.
 | iRunFar | Life Systems | https://www.irunfar.com/feed | Personal feed discovery with publisher attribution. |
 | Epic Gardening | Life Systems | https://www.epicgardening.com/feed/ | Personal feed discovery with publisher attribution. |
 | Farnam Street | Life Systems | https://fs.blog/feed/ | Personal feed discovery with publisher attribution. |
+
+The five Sports additions were retested on 2026-12-19 with the application's
+fetcher and article extractor. The Texas URL above is the final target of the
+publisher's `/rss?path=football` redirect; the trailing slash on Russian
+Machine Never Breaks is required because the fetcher does not follow redirects.
+FC Bayern's official feed endpoint rejected automated fetches during the same
+check, so the registry uses the dedicated Bavarian Football Works feed.
 
 Three additional candidates originally returned HTTP 403 to non-browser
 fetchers (Jayski's NASCAR, Serious Eats, All3DP), and a

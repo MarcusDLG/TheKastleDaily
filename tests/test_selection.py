@@ -5,17 +5,18 @@ from app.selection import Candidate, allocate_slots, select_stories
 
 CUTOFF = datetime(2026, 11, 25, 5, tzinfo=UTC)
 WEIGHTS = {
-    "motorsport": 18,
+    "motorsport": 15,
     "sim_racing": 10,
-    "technology_ai": 16,
+    "technology_ai": 13,
     "software_engineering": 10,
     "maker_fabrication": 12,
     "radio_comms": 6,
-    "space": 8,
-    "culinary": 6,
+    "space": 6,
+    "culinary": 5,
     "visual_craft": 4,
-    "homelab": 6,
+    "homelab": 5,
     "life_systems": 4,
+    "sports": 10,
 }
 
 
@@ -33,7 +34,7 @@ def candidate(number, category, *, age=0, article=None):
 
 def test_editorial_weights_round_to_fifteen():
     assert allocate_slots(15, WEIGHTS) == dict(
-        zip(WEIGHTS, (3, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1))
+        zip(WEIGHTS, (2, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1))
     )
 
 
@@ -112,8 +113,8 @@ def test_pinned_candidates_lead_and_yield_slots():
     assert [row["category"] for row in plan["stories"]] == [
         "pinned",
         "pinned",
-        "motorsport",
         "technology_ai",
+        "motorsport",
     ]
     assert all(row["pinned"] for row in plan["stories"][:2])
     # the quota fill was allocated against the reduced target

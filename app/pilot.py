@@ -18,6 +18,36 @@ PILOT_SOURCES = (
     ("RaceFans", "https://www.racefans.net/feed/", "motorsport", DISCOVERY),
     ("The Race", "https://www.the-race.com/rss/", "motorsport", DISCOVERY),
     ("Sportscar365", "https://sportscar365.com/feed/", "motorsport", DISCOVERY),
+    (
+        "Russian Machine Never Breaks",
+        "https://russianmachineneverbreaks.com/feed/",
+        "sports",
+        DISCOVERY,
+    ),
+    (
+        "Texas Longhorns Football",
+        "https://texaslonghorns.com/api/v2/rss/xml?path=football",
+        "sports",
+        DISCOVERY + " Official Texas Athletics football feed.",
+    ),
+    (
+        "Bavarian Football Works",
+        "https://www.bavarianfootballworks.com/rss/index.xml",
+        "sports",
+        DISCOVERY,
+    ),
+    (
+        "Buffalo Rumblings",
+        "https://www.buffalorumblings.com/rss/index.xml",
+        "sports",
+        DISCOVERY,
+    ),
+    (
+        "Big Cat Country",
+        "https://www.bigcatcountry.com/rss/index.xml",
+        "sports",
+        DISCOVERY,
+    ),
     ("iRacing", "https://www.iracing.com/feed/", "sim_racing", DISCOVERY),
     ("Traxion", "https://traxion.gg/feed/", "sim_racing", DISCOVERY),
     (
