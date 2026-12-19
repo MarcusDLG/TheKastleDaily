@@ -13,6 +13,7 @@ All configuration arrives as environment variables:
 | `SMTP_PASSWORD` | Secret — Gmail app password |
 | `OPENAI_API_KEY` | Secret — billed credential |
 | `KINDLE_ADDRESS` | Personal address — treat as private |
+| `ALERT_EMAIL` | Personal address — treat as private |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `OPENAI_*` tunables | Configuration, not secret |
 
 Consumers read them through `app/secrets.py`'s resolver

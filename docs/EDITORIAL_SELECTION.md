@@ -13,9 +13,11 @@ the selector can use an unpublished candidate from the preceding
 30 days and marks it as archived. Articles used in prior validated
 editions are excluded. If neither category has an eligible candidate,
 the plan reports the missing coverage and the command exits with status
-2. Remaining categories retain their allocation and report shortfalls
-explicitly. Drafting, pagination, EPUB rendering and delivery are
-separate steps.
+2. In the worker pipeline the same condition is a failed pass, so it
+consumes the edition's retry budget rather than silently counting the
+day as successful. Remaining categories retain their allocation and
+report shortfalls explicitly. Drafting, pagination, EPUB rendering and
+delivery are separate steps.
 
 Section order in the edition rotates daily: the lead category is
 seeded by the edition date (its ordinal modulo the number of weighted

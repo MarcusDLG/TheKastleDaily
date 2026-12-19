@@ -15,7 +15,10 @@ SMTP, and a retention prune. One edition
 per calendar day is guaranteed by the edition-date key and by the
 worker's run-state file, with at most three attempts per edition.
 `python -m app.schedule --once` runs the same pipeline immediately
-for manual operation.
+for manual operation. When `ALERT_EMAIL` is configured, terminal
+edition/delivery failures and stale scheduler heartbeats queue
+deduplicated plaintext operations alerts in a sibling alert-state file;
+pending alerts retry over the existing SMTP account until accepted.
 
 SQLite replaces PostgreSQL. The single database file lives on a
 named volume at `/data/kastle.db`; backup is a file copy. Rendered

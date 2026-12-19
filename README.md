@@ -61,7 +61,8 @@ SQLite lives on a named volume at `/data/kastle.db` (WAL
 mode, single writer); backup is a file copy. Rendered EPUBs
 and story photos are rebuildable artifacts and excluded
 from the backup contract. Scheduler state and the health heartbeat live in
-`run-state.json` beside the database. The container
+`run-state.json` beside the database; the deduplicated operations alert
+outbox lives beside it in `alert-state.json`. The container
 publishes no ports and runs non-root with a read-only root
 filesystem.
 
@@ -104,6 +105,7 @@ working default:
 | `SMTP_HOST` / `SMTP_PORT` | Submission endpoint — `smtp.gmail.com` / `465` for Gmail |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | The sender account — a Gmail **app password**, never the login password |
 | `KINDLE_ADDRESS` | One `@kindle.com` address, or comma-separated for several |
+| `ALERT_EMAIL` | Optional — operations alert recipient(s), comma-separated; empty disables alerts |
 | `INTAKE_ALLOWED_SENDERS` | Optional — comma-separated email addresses allowed to pin links by forwarding them to the sender mailbox; empty disables intake |
 | `OPENAI_API_KEY` | Optional — model-drafted editorial copy; empty falls back to the local template generator |
 | `OPENAI_MODEL` | Default `gpt-6.1-terra` |
@@ -166,11 +168,48 @@ Kindle within minutes when the approved-sender step is in
 place; the admin dashboard's delivery column is the ongoing
 proof.
 
+## Operations alerts
+
+Set `ALERT_EMAIL` to an owner address (or comma-separated addresses) and
+the worker uses the same authenticated SMTP account to notify you when a
+problem needs manual attention:
+
+- the scheduled edition pipeline exhausts its three automatic attempts;
+- a cron/systemd `--once` pipeline run fails;
+- a validated edition has no enabled delivery recipients;
+- a delivery reaches terminal `failed` or `ambiguous`, including a
+  crashed send reconciled as ambiguous;
+- the outbox drain itself errors;
+- the container remains running but the scheduler heartbeat goes stale.
+
+Alerts are plaintext and deliberately omit credentials, recipient
+addresses and exception messages that may contain sensitive details.
+Pending alerts persist in `alert-state.json` and retry on each scheduler
+wake, so a temporary SMTP outage does not lose them. When the scheduler
+itself is wedged, the healthcheck that detects the stale heartbeat also
+attempts delivery. Each edition or delivery issue key is sent once;
+transient delivery retries do not alert while they may still recover.
+
+Validate the configuration without waiting for a failure:
+
+```sh
+docker compose exec worker python -m app.alerts --test
+```
+
+The command prints only a sanitized status and exits nonzero if the
+test message is not accepted. Alerting shares the delivery SMTP account,
+so it cannot report a total SMTP authentication/outage condition until
+that account works again; a dead host, dead Docker daemon, or crashed
+worker also cannot send its own notification. Those cases require an
+external watchdog, while the stale-heartbeat alert covers the important
+case of a container that is alive but wedged.
+
 ## Container operations
 
 All state lives in the `kastle-data` volume (`/data/kastle.db`,
-`editions/`, `run-state.json`, `editorial.yaml`); the image is
-stateless. Development builds come from the local Dockerfile;
+`editions/`, `run-state.json`, `alert-state.json`,
+`editorial.yaml`); the image is stateless. Development builds come from
+the local Dockerfile;
 production deployments pull the public multi-arch image
 (`ghcr.io/marcusdlg/kastle-daily:latest`) via
 `KASTLE_APP_IMAGE` in `.env` — see [DEPLOY.md](docs/DEPLOY.md).
